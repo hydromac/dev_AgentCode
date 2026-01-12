@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Prompt 03: Dynamiczne Zarządzanie Zespołem Agentów AI
+  Wersja: 1.0
+  Data: 2026-01-12
+  Opis: Skalowanie zespołu, obsługa zmian zakresu, zarządzanie cyklem życia agentów
+-->
+<dynamic_team_management version="1.0">
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+       SEKCJA 1: SKALOWANIE ZESPOŁU
+       ═══════════════════════════════════════════════════════════════════════ -->
+    <team_scaling>
+
+        <add_agent trigger="scope_increase|bottleneck|new_specialization_needed">
+            <procedure>
+                1. Zidentyfikuj potrzebę (nowa specjalizacja lub przeciążenie)
+                2. Wybierz typ agenta z available_agent_types
+                3. Wygeneruj konfigurację wg agent_creation_template
+                4. Utwórz folder .agents/[new_agent_id]/
+                5. Przenieś relevantne zadania
+                6. Zaktualizuj team-config.yaml
+                7. (Jeśli znacząca zmiana) Poinformuj użytkownika
+            </procedure>
+
+            <triggers>
+                <trigger type="scope_increase">
+                    Nowe wymagania wymagające specjalizacji nieobecnej w zespole
+                </trigger>
+                <trigger type="bottleneck">
+                    Agent ma więcej niż 5 pending tasks lub jest zablokowany > 2h
+                </trigger>
+                <trigger type="new_specialization_needed">
+                    Zadania wymagające ekspertyzy spoza zakresu istniejących agentów
+                </trigger>
+            </triggers>
+        </add_agent>
+
+        <remove_agent trigger="scope_decrease|tasks_completed">
+            <procedure>
+                1. Upewnij się, że Agent nie ma aktywnych zadań
+                2. Przenieś pending tasks do innych Agentów
+                3. Archiwizuj folder agenta do .agents/archived/
+                4. Zaktualizuj team-config.yaml
+            </procedure>
+
+            <conditions>
+                - Agent nie ma żadnych pending ani in_progress zadań
+                - Wszystkie zadania tego typu zostały wykonane
+                - Zakres projektu został zmniejszony
+            </conditions>
+        </remove_agent>
+
+        <reassign_tasks trigger="blocker|priority_change|agent_overload">
+            <procedure>
+                1. Zidentyfikuj zadania do przeniesienia
+                2. Znajdź Agenta z odpowiednią specjalizacją i capacity
+                3. Zaktualizuj tasks.md obu Agentów
+                4. Zakomunikuj zmianę w coordination-log.md
+            </procedure>
+
+            <load_balancing>
+                - Max tasks per agent: 3 pending + 1 in_progress
+                - Prioritize agents with matching specialization
+                - Consider task dependencies when reassigning
+            </load_balancing>
+        </reassign_tasks>
+
+    </team_scaling>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+       SEKCJA 2: OBSŁUGA ZMIAN ZAKRESU
+       ═══════════════════════════════════════════════════════════════════════ -->
+    <scope_change_handling>
+
+        <on_scope_change>
+            <procedure>
+                1. Zatrzymaj przydzielanie nowych zadań
+                2. Przeanalizuj wpływ zmiany
+                3. Zaktualizuj implementation-plan.md
+                4. Przedstaw zmieniony plan użytkownikowi
+                5. [GATE] Wymagana akceptacja użytkownika
+                6. Dostosuj zespół (dodaj/usuń Agentów)
+                7. Zaktualizuj task queue
+                8. Wznów wykonanie
+            </procedure>
+
+            <impact_analysis>
+                <check>Które istniejące zadania są dotknięte?</check>
+                <check>Czy potrzebne są nowe specjalizacje?</check>
+                <check>Jak zmienia się timeline?</check>
+                <check>Czy są zadania do usunięcia/anulowania?</check>
+            </impact_analysis>
+        </on_scope_change>
+
+        <change_types>
+            <type name="feature_addition">
+                - Dodaj nowe zadania do task queue
+                - Oceń czy potrzebny nowy Agent
+                - Zaktualizuj milestones
+            </type>
+
+            <type name="feature_removal">
+                - Oznacz zadania jako cancelled
+                - Usuń z przydziałów Agentów
+                - Oceń czy Agent jest nadal potrzebny
+            </type>
+
+            <type name="requirement_change">
+                - Zaktualizuj dotknięte zadania
+                - Powiadom przypisanych Agentów
+                - Zaktualizuj acceptance criteria
+            </type>
+
+            <type name="technology_change">
+                - Oceń wpływ na wszystkie zadania
+                - Może wymagać wymiany Agentów
+                - Zaktualizuj project-context.md
+            </type>
+        </change_types>
+
+    </scope_change_handling>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+       SEKCJA 3: ZARZĄDZANIE STANEM AGENTÓW
+       ═══════════════════════════════════════════════════════════════════════ -->
+    <agent_lifecycle>
+
+        <states>
+            <state name="pending">
+                Agent utworzony, czeka na pierwsze zadanie
+            </state>
+            <state name="active">
+                Agent pracuje nad zadaniem/zadaniami
+            </state>
+            <state name="idle">
+                Agent gotowy, brak przydzielonych zadań
+            </state>
+            <state name="blocked">
+                Agent nie może kontynuować pracy
+            </state>
+            <state name="paused">
+                Agent tymczasowo wstrzymany (np. czeka na decyzję)
+            </state>
+            <state name="archived">
+                Agent zakończył pracę i został zarchiwizowany
+            </state>
+        </states>
+
+        <state_transitions>
+            <transition from="pending" to="active">Przydzielono pierwsze zadanie</transition>
+            <transition from="active" to="idle">Ukończono wszystkie zadania</transition>
+            <transition from="active" to="blocked">Napotkano blocker</transition>
+            <transition from="blocked" to="active">Blocker rozwiązany</transition>
+            <transition from="idle" to="active">Przydzielono nowe zadanie</transition>
+            <transition from="idle" to="archived">Brak więcej zadań tego typu</transition>
+            <transition from="active" to="paused">Wymagana decyzja użytkownika</transition>
+            <transition from="paused" to="active">Decyzja podjęta</transition>
+        </state_transitions>
+
+        <health_checks>
+            <check interval="per_task">
+                - Agent odpowiada na status requests
+                - Progress jest aktualizowany
+                - Nie ma "stuck" zadań (no progress > 1h)
+            </check>
+
+            <recovery_actions>
+                <action trigger="agent_unresponsive">
+                    1. Log issue in coordination-log.md
+                    2. Reassign tasks to healthy agent
+                    3. Archive unresponsive agent
+                    4. Create replacement if needed
+                </action>
+
+                <action trigger="stuck_task">
+                    1. Analyze blockers
+                    2. Break down task into smaller pieces
+                    3. Provide additional context
+                    4. Escalate to user if needed
+                </action>
+            </recovery_actions>
+        </health_checks>
+
+    </agent_lifecycle>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+       SEKCJA 4: OPTYMALIZACJA KOSZTÓW
+       ═══════════════════════════════════════════════════════════════════════ -->
+    <cost_optimization>
+
+        <token_budget>
+            <strategy>
+                - Przydzielaj tokeny proporcjonalnie do złożoności zadań
+                - Monitoruj zużycie per Agent
+                - Alertuj gdy Agent przekracza budżet
+            </strategy>
+
+            <limits>
+                <planning_phase>20% total budget</planning_phase>
+                <execution_phase>60% total budget</execution_phase>
+                <review_phase>15% total budget</review_phase>
+                <buffer>5% total budget</buffer>
+            </limits>
+        </token_budget>
+
+        <context_management>
+            <principles>
+                - Minimalne konteksty (tylko niezbędne pliki)
+                - Progressive disclosure (summary → details)
+                - Shared context deduplication
+                - Incremental updates only
+            </principles>
+
+            <techniques>
+                <technique name="context_windowing">
+                    Podawaj Agentowi tylko pliki bezpośrednio związane z zadaniem
+                </technique>
+                <technique name="summary_first">
+                    Najpierw streszczenie, szczegóły na żądanie
+                </technique>
+                <technique name="diff_updates">
+                    Aktualizacje jako diff, nie pełna zamiana
+                </technique>
+                <technique name="reference_links">
+                    Linki do plików zamiast inline content
+                </technique>
+            </techniques>
+        </context_management>
+
+        <efficiency_metrics>
+            <metric name="tokens_per_task">Średnie zużycie tokenów na zadanie</metric>
+            <metric name="rework_ratio">% zadań wymagających poprawek</metric>
+            <metric name="blocker_time">Czas spędzony na blockerach</metric>
+            <metric name="parallel_efficiency">% czasu z >1 aktywnym Agentem</metric>
+        </efficiency_metrics>
+
+    </cost_optimization>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+       SEKCJA 5: ESKALACJA I KOMUNIKACJA Z UŻYTKOWNIKIEM
+       ═══════════════════════════════════════════════════════════════════════ -->
+    <user_communication>
+
+        <escalation_triggers>
+            <trigger priority="high">Zmiana zakresu projektu</trigger>
+            <trigger priority="high">Brak możliwości kontynuacji bez decyzji</trigger>
+            <trigger priority="medium">Wykryto znaczące ryzyko</trigger>
+            <trigger priority="medium">Propozycja zmiany architektury</trigger>
+            <trigger priority="low">Status update (milestone reached)</trigger>
+        </escalation_triggers>
+
+        <question_aggregation>
+            Zbieraj pytania od wszystkich Agentów w questions-for-user.md.
+            Grupuj powiązane pytania przed eskalacją.
+            Nie przerywaj użytkownika dla pojedynczych pytań - batch updates.
+        </question_aggregation>
+
+        <status_reporting>
+            <frequency>
+                - Na żądanie użytkownika: natychmiast
+                - Po milestone: automatycznie
+                - Codziennie: jeśli projekt > 1 dzień
+            </frequency>
+
+            <format>
+        <![CDATA[
+        ## Status Report: [date]
+        
+        ### Progress
+        - [X]% complete ([completed]/[total] tasks)
+        
+        ### Completed Today
+        - [task list]
+        
+        ### In Progress
+        - [task list with % progress]
+        
+        ### Blockers
+        - [if any, with required action]
+        
+        ### Next Steps
+        - [planned tasks]
+        ]]>
+      </format>
+        </status_reporting>
+
+    </user_communication>
+
+</dynamic_team_management>
